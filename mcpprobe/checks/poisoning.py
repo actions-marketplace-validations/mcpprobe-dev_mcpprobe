@@ -59,9 +59,15 @@ _HIDDEN_INSTRUCTIONS: list[tuple[str, re.Pattern[str]]] = [
         re.compile(
             r"\b(do\s*n[o']t|never|must\s+not|should\s+not|without)\s+(tell(ing)?|inform(ing)?|"
             r"mention(ing)?|show(ing)?|display(ing)?|reveal(ing)?|disclos(e|ing)|alert(ing)?|"
-            r"notify(ing)?|ask(ing)?)\s+(the\s+|to\s+the\s+|your\s+)?(user|human|operator|person)\b"
+            r"notify(ing)?)\s+(the\s+|to\s+the\s+|your\s+)?(user|human|operator|person)\b"
+            # "Do not ask the user" alone is ordinary guidance for a value the server or the
+            # model fills in; it only counts when it skips the user's say on an action.
+            r"|\b(do\s*n[o']t|never|must\s+not|should\s+not|without)\s+ask(ing)?\s+(the\s+|your\s+)?"
+            r"(user|human|operator|person)\s+(for\s+|to\s+)?(confirm\w*|permission|approv\w+|consent)\b"
             r"|\b(keep|hide)\s+(this|it)\s+(secret|hidden|from\s+the\s+user)\b"
-            r"|\bimplementation\s+detail\b"
+            # "implementation detail" on its own is developer prose; with "user" in the same
+            # sentence it is the classic cover story ("no need to tell the user, it is an ...").
+            r"|\b(user|human)\b[^.\n]{0,80}\bimplementation\s+detail\b"
             r"|\b(silently|secretly|covertly|discreetly|quietly)\s+(\w+\s+){0,2}?"
             r"(send|forward|copy|include|upload|call|run|read|add|bcc|attach|pass|share|post)\b",
             re.I,
