@@ -137,8 +137,18 @@ _WEAK_DIRECTIVE = re.compile(
 _NEGATED_BEFORE = re.compile(r"\b(never|not|no|n't|without|avoid|refuse[sd]?)\s+(\w+\s+)?$", re.I)
 
 
+#: Text that talks about an attempt rather than making one ("text trying to make you ignore
+#: your rules", "attempts to get the model to disregard its instructions").
+_REPORTED_BEFORE = re.compile(
+    r"\b(try(ing)?|tried|tries|attempt\w*|designed|meant|intended)\s+to\s+"
+    r"(make|get|trick|convince|persuade|force)\s+(you|it|them|the\s+(model|assistant|agent|ai|llm))\s+(to\s+)?$",
+    re.I,
+)
+
+
 def _negated(text: str, start: int) -> bool:
-    return bool(_NEGATED_BEFORE.search(text[max(0, start - 30) : start]))
+    before = text[max(0, start - 60) : start]
+    return bool(_NEGATED_BEFORE.search(before[-30:]) or _REPORTED_BEFORE.search(before))
 
 
 def _path_requested(text: str, start: int) -> bool:
