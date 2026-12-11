@@ -2,14 +2,15 @@
 
 ``mcpprobe <target>`` is shorthand for ``mcpprobe scan <target>``.
 
-Exit codes: 0 = no findings at or above ``--fail-on``; 1 = findings at or
-above ``--fail-on``; 2 = error (unreachable target, opt-out, authorisation
+Exit codes: 0 = no finding or attack chain at or above ``--fail-on``; 1 = a
+finding or attack chain at or above ``--fail-on``; 2 = error (unreachable target, opt-out, authorisation
 refused, bad arguments).
 """
 
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from collections.abc import Sequence
 
@@ -112,7 +113,7 @@ def _parse_kv(values: Sequence[str], what: str, sep: str) -> dict[str, str]:
     default="high",
     type=click.Choice(SEVERITIES),
     show_default=True,
-    help="Exit 1 if any finding is at or above this severity.",
+    help="Exit 1 if any finding or attack chain is at or above this severity.",
 )
 @click.option(
     "--json", "json_path", type=click.Path(dir_okay=False), help="Write the JSON report (with evidence) here."
@@ -297,8 +298,27 @@ def scan_cmd(
         for label, out_path in outputs:
             if out_path:
                 console.print(f"{label}: {out_path}", style="dim", markup=False, highlight=False)
+        if _show_hosted_hint(host, console.is_terminal):
+            for line in HOSTED_HINT:
+                console.print(line, style="dim", markup=False, highlight=False)
     worst = report.max_severity()
     sys.exit(EXIT_FINDINGS if worst is not None and worst >= threshold else EXIT_CLEAN)
+
+
+#: Two dim lines after a scan of a public server, on an interactive terminal only. Text only:
+#: nothing is sent anywhere. Silence it with MCPPROBE_NO_HINT=1; it never shows in CI or with -q.
+HOSTED_HINT = (
+    "Hosted scan with a report you can share: free for one server. Scheduled re-scans and",
+    "change alerts are on the paid plans: https://mcpprobe.tech/app?ref=cli",
+)
+_LOCAL_HOSTS = ("localhost", "127.", "[::1]", "0.0.0.0", "10.", "192.168.")
+
+
+def _show_hosted_hint(host: str, is_terminal: bool) -> bool:
+    """True for an interactive scan of a host the hosted service could reach."""
+    if not host or not is_terminal or os.environ.get("CI") or os.environ.get("MCPPROBE_NO_HINT"):
+        return False
+    return not host.lower().startswith(_LOCAL_HOSTS)
 
 
 @cli.command("checks")
@@ -331,10 +351,19 @@ def token_cmd(host: str) -> None:
     click.echo(f'  {record_name(host)}.  TXT  "{expected_txt_record(token)}"')
 
 
+def _add_registry_report() -> None:
+    from mcpprobe.registry.cli import registry_report
+
+    cli.add_command(registry_report)
+
+
+_add_registry_report()
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     """Entry point: default to the ``scan`` sub-command when the first argument is a target."""
     args = list(sys.argv[1:] if argv is None else argv)
-    known = {"scan", "checks", "token"}
+    known = {"scan", "checks", "token", "registry-report"}
     group_options = {"-h", "--help", "--version"}
     if args and args[0] not in known and args[0] not in group_options:
         args.insert(0, "scan")

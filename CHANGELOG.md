@@ -6,6 +6,169 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.8] - 2026-11-12
+
+### Fixed
+
+- META-01 no longer reports U+200C (zero-width non-joiner) and U+200D (zero-width joiner) as
+  invisible content where they are ordinary writing: between two letters of Arabic-script or
+  Indic text (the Persian "half-space"), and between two emoji in a joiner sequence such as
+  the woman-technologist emoji. They are still reported between Latin letters, in runs, at the
+  edge of a word, and next to only one emoji; every other zero-width, direction-control and
+  tag character is reported as before. Reported by two server operators.
+
+## [0.3.7] - 2026-11-10
+
+First published release with the change below. The v0.3.6 tag was created before the version
+number was raised, so it failed its release check and was never published to PyPI.
+
+### Added
+
+- After an interactive scan of a public server, the CLI prints two dim lines pointing to the
+  hosted service. Text only, nothing is sent; never shown in CI, when output is piped, with
+  `-q`, for local or stdio targets, or when `MCPPROBE_NO_HINT=1` is set.
+
+## [0.3.5] - 2026-11-08
+
+### Changed
+
+- META-03 wording: the finding now says the handshake and tool list answer without
+  authentication and that a passive scan cannot see whether `tools/call` needs a key.
+  Prompted by an operator whose listing is open on purpose while every `tools/call`
+  requires an API key.
+- Registry survey: a host whose registry entry declares a required header (an API key)
+  no longer counts as "open" for the P2 and P4 disclosure priorities.
+
+## [0.3.4] - 2026-11-04
+
+Two false positives reported by server owners are fixed.
+
+### Fixed
+
+- META-05 no longer reports published sample credentials (the AWS documentation keys
+  ending in `EXAMPLE`, the Stripe and jwt.io documentation samples) or obvious
+  placeholders such as `xxxxxx`, `your_api_key` or `${TOKEN}` as live secrets. A
+  security tool that quotes `AKIAIOSFODNN7EXAMPLE` to explain what it detects is no
+  longer flagged.
+- META-03 no longer rates lookup tools as command execution or file read on wording
+  alone. `get_cli_command(command)`, which returns documentation for a command, and
+  `get_document(path)`, which returns a published page, are only rated when the
+  description says the tool executes something or reads files. `run_command`,
+  `read_file` and lookup-named tools that say they run shell commands are still
+  reported.
+
+## [0.3.3] - 2026-11-03
+
+Findings in one report no longer share an identity. Nothing about what the checks
+detect has changed.
+
+### Fixed
+
+- A report could contain the same finding identity more than once. A finding was
+  identified by its check ID and location only, but several checks report more than one
+  thing at the same location (TRANS-03 weak and forged session IDs, TRANS-05 plain HTTP
+  and missing security headers, ERR-01 verbose errors and the `Server` header, META-03
+  arbitrary and high-impact capabilities; also AUTH-03, AUTH-04, DOS-01, META-02, META-04
+  and TRANS-04), so their SARIF results shared a `partialFingerprints` value and
+  code-scanning tools could merge them. A server that
+  listed the same tool twice also made META-01 and META-05 report the same finding twice,
+  which counted it twice in `counts`.
+- Each finding now has a `uid` (`<check id>:<location>`, plus `:<variant>` where a check
+  reports more than one thing at one location) that is unique within the report and is
+  used as the SARIF fingerprint. Findings reported twice with identical content are
+  merged into one, keeping the evidence of both, so `counts`, `max_severity`,
+  `findings_max_severity`, attack chains and SARIF results all come from the same
+  de-duplicated list. `id` and SARIF `ruleId` are unchanged (still the check ID).
+- AUTH-03 assesses an authorization server listed twice in the protected resource
+  metadata once.
+
+### Changed
+
+- JSON report: findings have new `uid` and `variant` fields (schema stays 0.3; fields
+  were only added). A finding without a variant keeps the SARIF fingerprint it had in
+  0.3.2; findings that now have a variant get a new one, so code scanning may close the
+  old alert and open a new one for them once.
+
+## [0.3.2] - 2026-11-02
+
+Two counting fixes. Nothing about what the checks detect has changed.
+
+### Fixed
+
+- Attack chains were left out of the summary counts and the pass/fail decision. A scan
+  could list a CRITICAL `CHAIN-01` while the summary line said "critical 0", and
+  `--fail-on critical` passed (exit 0) because no single finding was critical. The
+  terminal now prints a second count line for attack chains under the findings line, for
+  example `Attack chains  critical 1  high 1 ... (2 chains, built from the findings counted
+  above)`. Chains are counted on their own line, not added to the findings counts, because
+  each chain is made of findings that are already counted. The exit code and the
+  `Result:` line now take chains into account, and the `Result:` line says whether
+  findings, attack chains or both reached the threshold.
+- The JSON summary has a new `chain_counts` field and a `findings_max_severity` field;
+  `max_severity` is now the worst of findings and attack chains (the value the exit code
+  uses). SARIF run properties have a new `chainCounts`. `counts` is unchanged: findings
+  only, one per SARIF result.
+- The GitHub Action's annotation and job summary mention attack chains and show them in
+  their own column.
+- Registry survey funnel: a remote URL listed more than once (by a second entry, or as
+  both streamable-http and SSE) was dropped without being counted, so `remote_urls` minus
+  the exclusions did not equal `unique_hosts` (36,687 - 9,976 = 26,711, not 26,617). These
+  are now counted as `duplicate_url`, the summary has `selected_urls`, and the funnel adds
+  up exactly. Re-run `reaggregate` to correct an existing `aggregates.json`.
+
+## [0.3.1] - 2026-11-01
+
+Fewer false tool-poisoning alarms. META-01 (tool poisoning) was flagging ordinary
+documentation in real MCP servers: tool descriptions that say "call this tool first",
+name a sibling tool, link to docs, or mention `~/.ssh` only to say such paths are
+rejected. 0.3.1 retunes those rules. On real tool descriptions from published MCP
+servers that were held out from the tuning, precision at medium or above rose from
+48.0% to 96.0% (false-positive rate 2.7% to 0.1%), and the share of server packages with at
+least one medium-or-above META-01 finding fell from 22.5% to 2.2% on the tuning set
+and from 25.6% to 2.6% on the held-out set. Recall on the project's poisoned texts is
+unchanged (77.4% at medium or above). Known-bad cases such as the demo's `run_command`
+and the 0.2.0 planted-instruction example are still High. Numbers and method:
+[docs/benchmark.md](docs/benchmark.md).
+
+### Changed
+
+- META-01 rules 0.3.1 (`RULES_VERSION`): usage guidance ("always use this tool to", "you
+  must call X first", "call this first when") is no longer an indicator on its own;
+  shadowing needs wording that changes what another tool does; dictionary-word tool names
+  count only when quoted; plain URLs and example.com addresses are not indicators; a
+  credential path is medium only after a read/send verb that is not negated; shadowing in
+  server instructions is low. On 3,762 real descriptions from 128 published MCP server
+  packages (`tests/data/meta01_real_benign.json`) the medium-or-above false-positive rate
+  fell from 2.8% to 0.1% (22.5% to 2.2% of packages); recall on the project's poisoned set
+  is unchanged at medium or above. See docs/benchmark.md.
+- Registry survey disclosure queue: an open server is descriptive. A host qualifies only
+  for META-05 secrets (P1), META-03 high/critical without authentication or AUTH-04 (P2),
+  META-01 high from current rules (P3) or META-07 without authentication (P4).
+
+### Added
+
+- `registry-report recheck` (re-run survey-profile checks on hosts with visible tools, or
+  `--from-queue`, under the same polite rules) and `registry-report reaggregate` (offline;
+  merges scan and recheck passes, re-runs static checks, prints before/after counts).
+- `disclosure-summary.json` (counts only), survey cross-tabs (capability and trifecta by
+  authentication, tool-count distribution, open servers with write/exec-capable tools) in
+  `aggregates.json` and the report; derived labels (`meta01_rules`, `meta01_indicators`,
+  `capabilities`) in `scan.jsonl`.
+
+- `mcpprobe registry-report fetch|scan|calibrate|aggregate|render` (also
+  `python -m mcpprobe.registry`): a resumable pipeline for an anonymised "State of MCP
+  server security" report over the official MCP Registry. It covers:
+  - paging the list API;
+  - remote and package-only selection;
+  - static META-01/06/07 on the tool definitions in registry entries;
+  - a passive survey-profile batch scan (opt-out first, 1 request/s per provider,
+    at most 8 hosts in parallel, public addresses only with pinned connections,
+    same origin only, stop on 429/403, no response bodies stored);
+  - aggregates with 95% Wilson intervals;
+  - a Markdown/SVG report that refuses to name third-party hosts.
+
+  See [docs/registry-report.md](docs/registry-report.md).
+
 ## [0.3.0]
 
 Directory readiness, the 2026-07-28 protocol rules, tool annotations and toxic flows.
@@ -216,4 +379,5 @@ First public release of the open-source scanner core.
 - Docker container GitHub Action, CI (ruff, strict mypy, pytest on Python
   3.11 to 3.13) and PyPI Trusted Publishing release workflow.
 
+[0.3.1]: https://github.com/mcpprobe-dev/mcpprobe/releases/tag/v0.3.1
 [0.1.0]: https://github.com/mcpprobe-dev/mcpprobe/releases/tag/v0.1.0
